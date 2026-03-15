@@ -1,0 +1,157 @@
+# Part 2: Dependency Graph Visualization
+
+## Chosen Package: `k4fwcore`
+
+k4fwcore is the core framework of the Key4HEP project and serves as the central
+dependency for most higher-level Key4HEP packages (k4gen, k4simgeant4, k4reco, etc.).
+
+---
+
+## Dependency Tree (simulated `spack graph k4fwcore`)
+
+```
+k4fwcore
+├── cmake (build)                          [BUILTIN ✓]
+├── c (build, when @:1.2)                  [BUILTIN ✓ - virtual]
+├── cxx (build)                            [BUILTIN ✓ - virtual]
+├── gaudi                                  [BUILTIN ✓]
+│   ├── python                             [BUILTIN ✓]
+│   ├── boost                              [BUILTIN ✓]
+│   ├── clhep                              [BUILTIN ✓]
+│   ├── cppgsl                             [BUILTIN ✓]
+│   ├── fmt                                [BUILTIN ✓]
+│   ├── gperftools                         [BUILTIN ✓]
+│   ├── heppdt                             [BUILTIN ✓]
+│   ├── intel-tbb                          [BUILTIN ✓]
+│   ├── jemalloc                           [BUILTIN ✓]
+│   ├── nlohmann-json                      [BUILTIN ✓]
+│   ├── rangev3                            [BUILTIN ✓]
+│   ├── root                               [BUILTIN ✓]
+│   ├── xerces-c                           [BUILTIN ✓]
+│   └── zlib-api                           [BUILTIN ✓]
+├── root                                   [BUILTIN ✓]
+│   ├── python                             [BUILTIN ✓]
+│   ├── xrootd                             [BUILTIN ✓]
+│   ├── davix                              [BUILTIN ✓]
+│   ├── libxml2                            [BUILTIN ✓]
+│   ├── openssl                            [BUILTIN ✓]
+│   ├── pcre                               [BUILTIN ✓]
+│   ├── xxhash                             [BUILTIN ✓]
+│   ├── lz4                                [BUILTIN ✓]
+│   ├── zstd                               [BUILTIN ✓]
+│   └── ... (many more)                    [BUILTIN ✓]
+├── podio                                  [BUILTIN ✓]
+│   ├── python                             [BUILTIN ✓]
+│   ├── root                               [BUILTIN ✓]
+│   ├── catch2                             [BUILTIN ✓]
+│   └── cmake                              [BUILTIN ✓]
+└── edm4hep                                [BUILTIN ✓]
+    ├── podio                              [BUILTIN ✓]
+    ├── root                               [BUILTIN ✓]
+    ├── hepmc3                             [BUILTIN ✓]
+    ├── heppdt                             [BUILTIN ✓]
+    └── catch2                             [BUILTIN ✓]
+```
+
+## Reverse Dependency Tree (packages that depend on k4fwcore)
+
+These Key4HEP packages depend on k4fwcore and would need it upstreamed first:
+
+```
+k4fwcore  <──┬── k4gen
+             ├── k4simgeant4
+             ├── k4reco
+             ├── k4reccalorimeter
+             ├── k4rectracker
+             ├── k4actstracking
+             ├── k4clue
+             ├── k4marlinwrapper
+             ├── k4gaudipandora
+             ├── k4edm4hep2lcioconv (indirect, via edm4hep)
+             ├── k4mljettagger
+             ├── k4pandora
+             ├── k4projecttemplate
+             ├── fccanalyses (indirect)
+             └── fccsw (indirect)
+```
+
+---
+
+## "Blocker" Dependency Analysis
+
+**Question:** Can k4fwcore be upstreamed to Spack builtin with its current dependencies?
+
+### Direct dependencies of k4fwcore:
+
+| Dependency | In Spack Builtin? | Blocker? |
+|------------|-------------------|----------|
+| cmake | Yes ✓ | No |
+| gaudi | Yes ✓ | No |
+| root | Yes ✓ | No |
+| podio | Yes ✓ | No |
+| edm4hep | Yes ✓ | No |
+
+### Verdict: k4fwcore has **NO hidden blocker dependencies**
+
+All of k4fwcore's direct dependencies (gaudi, root, podio, edm4hep) already exist
+in Spack builtin. This makes k4fwcore an excellent **first candidate for upstreaming**.
+
+The only technical blocker is the `Ilcsoftpackage` mixin import, which needs to be
+removed and its `url_for_version()` method inlined.
+
+---
+
+## Contrast: marlin's Dependency Blockers
+
+For comparison, marlin has significant blockers:
+
+| Dependency | In Spack Builtin? | Blocker? |
+|------------|-------------------|----------|
+| ilcutil | **NO** | **YES — must upstream first** |
+| gear | **NO** | **YES — must upstream first** |
+| lcio | Yes ✓ | No |
+| lccd | **NO** (optional, +lccd) | **YES (if variant enabled)** |
+| raida | **NO** (optional, +aida) | **YES (if variant enabled)** |
+| clhep | Yes ✓ | No |
+| qt | Yes ✓ | No |
+| doxygen | Yes ✓ | No |
+
+**Blocker chain for marlin:**
+```
+marlin
+├── BLOCKED BY: ilcutil   (must upstream first)
+├── BLOCKED BY: gear      (must upstream first)
+│   └── gear BLOCKED BY: ilcutil (must upstream first)
+├── BLOCKED BY: lccd      (optional, +lccd variant)
+│   └── lccd BLOCKED BY: ilcutil (must upstream first)
+└── BLOCKED BY: raida     (optional, +aida variant)
+```
+
+**Upstreaming order for marlin:** ilcutil → gear → (lccd, raida) → marlin
+
+---
+
+## Broader Key4HEP Ecosystem Blocker Map
+
+```
+SPACK BUILTIN (already upstream)         KEY4HEP REPO (needs upstreaming)
+═══════════════════════════════          ════════════════════════════════
+
+  gaudi ─────────────────────────────▶   k4fwcore ──────▶ k4gen
+  podio                                     │            k4simgeant4
+  edm4hep                                   │            k4reco
+  lcio                                      │            k4marlinwrapper
+  dd4hep                                    │            fccanalyses
+  sio                                       │
+  whizard                                   ▼
+                                         (15+ downstream packages)
+
+                                         ilcutil ──▶ gear ──▶ marlin ──▶ 10+ processors
+                                            │         │
+                                            ▼         ▼
+                                          lccd      20+ iLCSoft packages
+```
+
+**Key insight:** There are two natural "upstream fronts":
+1. **Key4HEP front:** k4fwcore (no blockers) → k4gen, k4simgeant4, etc.
+2. **iLCSoft front:** ilcutil (no blockers besides mixin) → gear, marlin → processors
